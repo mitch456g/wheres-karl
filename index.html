@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#faf0f4">
+  <title>Where's Karl? - SF Fog Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #faf0f4;
+      --surface: #ffffff;
+      --text: #2d3436;
+      --text-dim: #a0889c;
+      --accent: #b19cd9;
+      --accent-bright: #9b59b6;
+      --shadow: rgba(120, 80, 120, 0.12);
+    }
+
+    body {
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      background: var(--surface);
+      border-bottom: 1px solid rgba(177, 156, 217, 0.15);
+      box-shadow: 0 2px 12px var(--shadow);
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    .logo h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #9b59b6, #e17055);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .logo .sub { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+
+    .stats { display: flex; gap: 14px; font-size: 11px; color: var(--text-dim); font-weight: 600; }
+    .stat-value { color: var(--accent-bright); font-weight: 800; }
+
+
+    #map-area {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #map {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      z-index: 1;
+    }
+
+    /* Leaflet overrides */
+    .leaflet-container { font-family: 'Nunito', sans-serif; }
+
+    .leaflet-control-zoom {
+      border: none !important;
+      border-radius: 14px !important;
+      overflow: hidden;
+      box-shadow: 0 2px 12px var(--shadow) !important;
+    }
+
+    .leaflet-control-zoom a {
+      background: var(--surface) !important;
+      color: var(--accent-bright) !important;
+      border: none !important;
+      width: 36px !important;
+      height: 36px !important;
+      line-height: 36px !important;
+      font-size: 18px !important;
+      font-weight: 700 !important;
+    }
+
+    .leaflet-control-zoom a + a {
+      border-top: 1px solid rgba(177, 156, 217, 0.15) !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(255,255,255,0.7) !important;
+      font-size: 9px !important;
+      border-radius: 8px 0 0 0 !important;
+    }
+
+    /* Neighborhood markers */
+    .nhood-marker { text-align: center; pointer-events: none; }
+
+    .nhood-emoji {
+      font-size: 26px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+      line-height: 1;
+      margin-bottom: 1px;
+    }
+
+    .nhood-name {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #2d3436;
+      text-shadow: 0 0 8px white, 0 0 4px white, 0 0 2px white,
+                   1px 1px 3px white, -1px -1px 3px white;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+
+    .nhood-fog-badge {
+      display: inline-block;
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      text-shadow: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    }
+
+    /* Legend */
+    .legend {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 14px;
+      padding: 12px 14px;
+      border: 1px solid rgba(177, 156, 217, 0.15);
+      box-shadow: 0 4px 16px var(--shadow);
+      z-index: 1000;
+    }
+
+    .legend-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .legend-items {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 5px 12px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-dim);
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* FAB */
+    .fab {
+      position: absolute;
+      bottom: 76px;
+      right: 14px;
+      width: 56px;
+      height: 56px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, #b19cd9, #9b59b6);
+      color: #fff;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(155, 89, 182, 0.4);
+      cursor: pointer;
+      z-index: 1000;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .fab:active { transform: scale(0.9); }
+    .fab:hover { transform: scale(1.05); box-shadow: 0 6px 24px rgba(155, 89, 182, 0.5); }
+
+    .fab.active {
+      background: linear-gradient(135deg, #ff8b94, #e63946);
+      box-shadow: 0 4px 20px rgba(230, 57, 70, 0.4);
+    }
+
+    /* Report mode */
+    .report-mode-cursor .leaflet-container { cursor: crosshair !important; }
+    .report-mode-cursor .leaflet-interactive { cursor: crosshair !important; }
+
+    /* Intensity picker */
+    .intensity-picker {
+      display: none;
+      position: absolute;
+      bottom: 144px;
+      right: 14px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 18px;
+      padding: 16px;
+      border: 1px solid rgba(177, 156, 217, 0.15);
+      box-shadow: 0 8px 32px var(--shadow);
+      z-index: 1000;
+      min-width: 185px;
+    }
+
+    .intensity-picker.visible {
+      display: block;
+      animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.92); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .picker-close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: rgba(177, 156, 217, 0.12);
+      border-radius: 50%;
+      font-size: 18px;
+      line-height: 28px;
+      text-align: center;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-family: 'Nunito', sans-serif;
+      padding: 0;
+    }
+
+    .picker-close:hover { background: rgba(177, 156, 217, 0.25); }
+
+    .intensity-picker h3 {
+      font-size: 11px;
+      margin-bottom: 4px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 800;
+    }
+
+    .intensity-picker .picker-nhood {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-bright);
+      margin-bottom: 8px;
+    }
+
+    .intensity-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text);
+      width: 100%;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: 'Nunito', sans-serif;
+      transition: background 0.15s;
+    }
+
+    .intensity-option:hover { background: rgba(177, 156, 217, 0.1); }
+    .intensity-option:active { background: rgba(177, 156, 217, 0.2); }
+
+    .intensity-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 10px 20px;
+      border-radius: 24px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 2000;
+      pointer-events: none;
+      border: 1px solid rgba(177, 156, 217, 0.15);
+      box-shadow: 0 4px 16px var(--shadow);
+      white-space: nowrap;
+      color: var(--accent-bright);
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+
+    /* Gate overlay */
+    .gate-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(200, 200, 200, 0.3);
+      backdrop-filter: grayscale(0.8);
+      -webkit-backdrop-filter: grayscale(0.8);
+      z-index: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .gate-overlay.visible { opacity: 1; }
+
+    .gate-banner {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 200, 200, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 14px;
+      padding: 8px 18px;
+      box-shadow: 0 2px 12px var(--shadow);
+      border: 1px solid rgba(177, 156, 217, 0.2);
+      pointer-events: none;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .gate-banner-text { font-size: 12px; font-weight: 700; color: var(--text); }
+    .gate-banner-sub { font-size: 11px; font-weight: 600; color: var(--accent-bright); }
+
+    /* Fog puff animation */
+    @keyframes fogPuff {
+      0% { transform: scale(0.3); opacity: 0.9; }
+      100% { transform: scale(3); opacity: 0; }
+    }
+
+    .fog-puff {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.8), rgba(177, 156, 217, 0.3));
+      animation: fogPuff 1s ease-out forwards;
+      pointer-events: none;
+    }
+
+    /* Your Reports toggle */
+    .your-reports-btn {
+      position: absolute;
+      bottom: 100px;
+      left: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(177, 156, 217, 0.15);
+      border-radius: 14px;
+      padding: 8px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-bright);
+      cursor: pointer;
+      z-index: 1000;
+      box-shadow: 0 4px 16px var(--shadow);
+      font-family: 'Nunito', sans-serif;
+      transition: background 0.15s;
+    }
+    .your-reports-btn:hover { background: rgba(255, 255, 255, 1); }
+
+    .your-reports-panel {
+      display: none;
+      position: absolute;
+      bottom: 134px;
+      left: 12px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(177, 156, 217, 0.15);
+      border-radius: 14px;
+      padding: 14px;
+      z-index: 1000;
+      box-shadow: 0 8px 32px var(--shadow);
+      min-width: 200px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .your-reports-panel.visible {
+      display: block;
+      animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .your-reports-panel h4 {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .your-report-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(177, 156, 217, 0.1);
+      gap: 8px;
+    }
+    .your-report-item:last-child { border-bottom: none; }
+    .your-report-info {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .your-report-time {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-weight: 600;
+    }
+    .your-report-delete {
+      background: none;
+      border: 1px solid rgba(230, 57, 70, 0.3);
+      border-radius: 8px;
+      color: #e63946;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      cursor: pointer;
+      font-family: 'Nunito', sans-serif;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .your-report-delete:hover { background: rgba(230, 57, 70, 0.1); }
+    .your-reports-empty {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-weight: 600;
+      text-align: center;
+      padding: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="logo">
+        <h1>&#127787;&#65039; Where's Karl?</h1>
+        <div class="sub">SF Fog Tracker</div>
+      </div>
+      <div class="stats">
+        <div><span class="stat-value" id="report-count">0</span> reports</div>
+        <div><span class="stat-value" id="active-users">0</span> spotters</div>
+      </div>
+    </header>
+
+    <div id="map-area">
+      <div id="map"></div>
+
+      <div class="legend">
+        <div class="legend-title">&#9729;&#65039; Fog Levels</div>
+        <div class="legend-items">
+          <div class="legend-item"><span class="legend-swatch" style="background:#a8e6cf"></span>Clear</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#b8d4e3"></span>Wisps</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#c4b7d5"></span>Light</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#f0b8c8"></span>Moderate</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#e8a0a0"></span>Heavy</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#d48a8a"></span>Dense</div>
+        </div>
+      </div>
+
+
+      <div class="intensity-picker" id="intensity-picker">
+        <button class="picker-close" id="picker-close">&times;</button>
+        <h3>How foggy?</h3>
+        <div class="picker-nhood" id="picker-nhood"></div>
+        <button class="intensity-option" data-level="0">
+          <span class="intensity-dot" style="background:#a8e6cf"></span> Clear skies
+        </button>
+        <button class="intensity-option" data-level="1">
+          <span class="intensity-dot" style="background:#b8d4e3"></span> Light wisps
+        </button>
+        <button class="intensity-option" data-level="2">
+          <span class="intensity-dot" style="background:#c4b7d5"></span> Moderate fog
+        </button>
+        <button class="intensity-option" data-level="3">
+          <span class="intensity-dot" style="background:#e8a0a0"></span> Heavy fog
+        </button>
+        <button class="intensity-option" data-level="4">
+          <span class="intensity-dot" style="background:#d48a8a"></span> Total whiteout
+        </button>
+      </div>
+
+      <div class="toast" id="toast"></div>
+
+      <div class="your-reports-panel" id="your-reports-panel">
+        <button class="picker-close" id="your-reports-close">&times;</button>
+        <h4>Your Reports</h4>
+        <div id="your-reports-list"></div>
+      </div>
+      <button class="your-reports-btn" id="your-reports-btn">Your Reports</button>
+
+      <div class="gate-overlay" id="gate-overlay">
+        <div class="gate-banner">
+          <span class="gate-banner-text" id="gate-text">Report conditions to see conditions</span>
+          <span class="gate-banner-sub" id="gate-timer"></span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- no extra plugins needed -->
+  <script>
+  (function() {
+    'use strict';
+
+    // ===================== DATA =====================
+    var NEIGHBORHOODS = [
+      {name:'Presidio',       lat:37.798, lng:-122.463, emoji:'\u{1F332}'},
+      {name:'Outer Richmond', lat:37.781, lng:-122.497, emoji:'\u{1F32B}\uFE0F'},
+      {name:'Inner Richmond', lat:37.781, lng:-122.467, emoji:'\u{1F301}'},
+      {name:'Marina',         lat:37.801, lng:-122.437, emoji:'\u26F5'},
+      {name:'Pac Heights',    lat:37.793, lng:-122.432, emoji:'\u{1F3E0}'},
+      {name:'Russian Hill',   lat:37.798, lng:-122.418, emoji:'\u{1F68B}'},
+      {name:'North Beach',    lat:37.803, lng:-122.407, emoji:'\u{1F4D6}'},
+      {name:'FiDi',           lat:37.792, lng:-122.398, emoji:'\u{1F3D9}\uFE0F'},
+      {name:'Tenderloin',     lat:37.783, lng:-122.414, emoji:'\u2615'},
+      {name:'SoMa',           lat:37.776, lng:-122.400, emoji:'\u{1F4BB}'},
+      {name:'W Addition',     lat:37.780, lng:-122.438, emoji:'\u{1F3DB}\uFE0F'},
+      {name:'Haight',         lat:37.770, lng:-122.450, emoji:'\u270C\uFE0F'},
+      {name:'GG Park',        lat:37.770, lng:-122.482, emoji:'\u{1F9AC}'},
+      {name:'Outer Sunset',   lat:37.748, lng:-122.498, emoji:'\u{1F3C4}'},
+      {name:'Inner Sunset',   lat:37.758, lng:-122.468, emoji:'\u{1F305}'},
+      {name:'Twin Peaks',     lat:37.750, lng:-122.448, emoji:'\u26F0\uFE0F'},
+      {name:'Castro',         lat:37.762, lng:-122.437, emoji:'\u{1F308}'},
+      {name:'Mission',        lat:37.758, lng:-122.418, emoji:'\u2600\uFE0F'},
+      {name:'Noe Valley',     lat:37.748, lng:-122.432, emoji:'\u{1F415}'},
+      {name:'Potrero Hill',   lat:37.760, lng:-122.393, emoji:'\u{1F3A8}'},
+      {name:'Bernal Hts',     lat:37.739, lng:-122.415, emoji:'\u{1F33F}'},
+      {name:'Bayview',        lat:37.728, lng:-122.390, emoji:'\u2693'},
+      {name:'Excelsior',      lat:37.722, lng:-122.435, emoji:'\u{1F3D8}\uFE0F'},
+      {name:'Vis Valley',     lat:37.712, lng:-122.408, emoji:'\u{1F33B}'}
+    ];
+
+    var SF_OUTLINE = [
+      [37.7878,-122.5112],[37.7930,-122.5060],[37.7985,-122.4980],
+      [37.8035,-122.4860],[37.8080,-122.4790],[37.8105,-122.4755],
+      [37.8085,-122.4680],[37.8065,-122.4580],[37.8055,-122.4485],
+      [37.8060,-122.4380],[37.8070,-122.4270],[37.8080,-122.4185],
+      [37.8085,-122.4120],[37.8085,-122.4050],[37.8070,-122.3990],
+      [37.8010,-122.3960],[37.7955,-122.3935],[37.7905,-122.3910],
+      [37.7845,-122.3890],[37.7790,-122.3880],[37.7720,-122.3870],
+      [37.7640,-122.3860],[37.7560,-122.3840],[37.7480,-122.3810],
+      [37.7405,-122.3760],[37.7340,-122.3710],[37.7280,-122.3730],
+      [37.7210,-122.3780],[37.7150,-122.3840],[37.7100,-122.3920],
+      [37.7085,-122.4020],[37.7080,-122.4120],[37.7080,-122.4240],
+      [37.7080,-122.4360],[37.7080,-122.4480],[37.7080,-122.4600],
+      [37.7080,-122.4720],[37.7080,-122.4840],[37.7080,-122.4990],
+      [37.7130,-122.5040],[37.7250,-122.5060],[37.7400,-122.5075],
+      [37.7550,-122.5090],[37.7700,-122.5100],[37.7800,-122.5108],
+      [37.7878,-122.5112]
+    ];
+
+    var FOG_CATS = [
+      {name:'Clear',    max:0.10, badge:'#2d9b6e', badgeBg:'#e0f5ec'},
+      {name:'Wisps',    max:0.22, badge:'#4a8aab', badgeBg:'#e0eef5'},
+      {name:'Light',    max:0.38, badge:'#7a5ea0', badgeBg:'#ede6f5'},
+      {name:'Moderate', max:0.55, badge:'#c06080', badgeBg:'#fae6ec'},
+      {name:'Heavy',    max:0.75, badge:'#b05050', badgeBg:'#f5e0e0'},
+      {name:'Dense',    max:1.01, badge:'#993333', badgeBg:'#f0d0d0'}
+    ];
+
+    var LEVEL_NAMES  = ['Clear','Light wisps','Moderate fog','Heavy fog','Whiteout'];
+    var LEVEL_COLORS = ['#a8e6cf','#b8d4e3','#c4b7d5','#e8a0a0','#d48a8a'];
+
+    var STALE_MS = 3600000; // reports older than 1 hour are stale
+    var API_BASE = window.location.origin;
+
+    var CONTRIBUTE_MS = 1800000; // must report every 30 minutes
+
+    // ===================== DEVICE ID =====================
+    function getDeviceId() {
+      var id = localStorage.getItem('karl_device_id');
+      if (!id) {
+        id = 'dev_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('karl_device_id', id);
+      }
+      return id;
+    }
+    var DEVICE_ID = getDeviceId();
+
+    // ===================== STATE =====================
+    var reports = [];
+    var nhoodFog = [];
+    var nhoodMarkers = [];
+    var metroFogIntensity = 0; // citywide fallback from Open-Meteo
+    var lastUserReport = 0; // timestamp of last user-submitted report
+
+    // ===================== MAP SETUP =====================
+    var map = L.map('map', {
+      center: [37.760, -122.44],
+      zoom: 13,
+      maxBounds: [[37.60, -122.60], [37.85, -122.30]],
+      maxBoundsViscosity: 1.0,
+      zoomControl: false,
+      attributionControl: true
+    });
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Base map without labels
+    L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://carto.com">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+      maxZoom: 20,
+      subdomains: 'abcd'
+    }).addTo(map);
+
+    // Neighborhood color overlay setup
+    var OVR_BOUNDS = [[37.700, -122.525], [37.830, -122.350]];
+    var OVR_PW = 500, OVR_PH = 380;
+    var ovrCanvas = document.createElement('canvas');
+    ovrCanvas.width = OVR_PW;
+    ovrCanvas.height = OVR_PH;
+    var ovrCtx = ovrCanvas.getContext('2d');
+    var nhoodGrid = null;
+    var imageOverlay = null;
+    var FOG_FILLS_RGB = [
+      [168, 230, 207], [184, 212, 227], [196, 183, 213],
+      [240, 184, 200], [232, 160, 160], [212, 138, 138]
+    ];
+    map.createPane('nhoodColors');
+    map.getPane('nhoodColors').style.zIndex = 250;
+
+    // SF city outline (dashed purple)
+    L.polygon(
+      SF_OUTLINE.map(function(p) { return [p[0], p[1]]; }),
+      { color: '#b19cd9', weight: 2.5, opacity: 0.5, fill: false, dashArray: '8, 4' }
+    ).addTo(map);
+
+    // Golden Gate Bridge
+    L.polyline(
+      [[37.8105, -122.4755], [37.8250, -122.4790]],
+      { color: '#e74c3c', weight: 5, opacity: 0.8 }
+    ).addTo(map);
+
+    // Map labels on top of overlay
+    map.createPane('labels');
+    map.getPane('labels').style.zIndex = 450;
+    map.getPane('labels').style.pointerEvents = 'none';
+    L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+      maxZoom: 20,
+      subdomains: 'abcd',
+      pane: 'labels'
+    }).addTo(map);
+
+    // ===================== HELPERS =====================
+    function pointInSF(lat, lng) {
+      var inside = false;
+      for (var i = 0, j = SF_OUTLINE.length - 1; i < SF_OUTLINE.length; j = i++) {
+        var yi = SF_OUTLINE[i][0], xi = SF_OUTLINE[i][1];
+        var yj = SF_OUTLINE[j][0], xj = SF_OUTLINE[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi))
+          inside = !inside;
+      }
+      return inside;
+    }
+
+    function nearestNhood(lat, lng) {
+      var best = 0, bestD = Infinity;
+      for (var n = 0; n < NEIGHBORHOODS.length; n++) {
+        var dlat = lat - NEIGHBORHOODS[n].lat;
+        var dlng = (lng - NEIGHBORHOODS[n].lng) * 0.79;
+        var d = dlat * dlat + dlng * dlng;
+        if (d < bestD) { bestD = d; best = n; }
+      }
+      return best;
+    }
+
+    function fogCat(intensity) {
+      for (var i = 0; i < FOG_CATS.length; i++) {
+        if (intensity < FOG_CATS[i].max) return i;
+      }
+      return FOG_CATS.length - 1;
+    }
+
+    function gaussRandom() {
+      var u1 = Math.random(), u2 = Math.random();
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    }
+
+    function timeAgo(ts) {
+      var s = Math.floor((Date.now() - ts) / 1000);
+      if (s < 60) return s + 's ago';
+      if (s < 3600) return Math.floor(s / 60) + 'm ago';
+      return Math.floor(s / 3600) + 'h ago';
+    }
+
+    // Pre-compute neighborhood grid
+    (function() {
+      nhoodGrid = new Int8Array(OVR_PW * OVR_PH);
+      var latN = 37.830, latS = 37.700, lngW = -122.525, lngE = -122.350;
+      var latRange = latN - latS, lngRange = lngE - lngW;
+      for (var y = 0; y < OVR_PH; y++) {
+        var lat = latN - (y / OVR_PH) * latRange;
+        for (var x = 0; x < OVR_PW; x++) {
+          var lng = lngW + (x / OVR_PW) * lngRange;
+          nhoodGrid[y * OVR_PW + x] = pointInSF(lat, lng) ? nearestNhood(lat, lng) : -1;
+        }
+      }
+    })();
+
+    // ===================== NEIGHBORHOOD MARKERS =====================
+    function makeNhoodIcon(n, cat) {
+      var c = FOG_CATS[cat];
+      return L.divIcon({
+        className: 'nhood-marker',
+        html: '<div class="nhood-emoji">' + n.emoji + '</div>' +
+              '<div class="nhood-name">' + n.name + '</div>' +
+              '<div><span class="nhood-fog-badge" style="background:' + c.badgeBg +
+              ';color:' + c.badge + '">' + c.name + '</span></div>',
+        iconSize: [90, 62],
+        iconAnchor: [45, 31]
+      });
+    }
+
+    function createNhoodMarkers() {
+      for (var i = 0; i < NEIGHBORHOODS.length; i++) {
+        var n = NEIGHBORHOODS[i];
+        var marker = L.marker([n.lat, n.lng], {
+          icon: makeNhoodIcon(n, 0),
+          interactive: false
+        }).addTo(map);
+        nhoodMarkers.push(marker);
+      }
+    }
+
+    function updateNhoodMarkers() {
+      for (var i = 0; i < NEIGHBORHOODS.length; i++) {
+        var cat = fogCat(nhoodFog[i] || 0);
+        nhoodMarkers[i].setIcon(makeNhoodIcon(NEIGHBORHOODS[i], cat));
+      }
+    }
+
+    // ===================== SERVER SYNC =====================
+    function fetchReports() {
+      fetch(API_BASE + '/api/reports')
+        .then(function(res) { return res.json(); })
+        .then(function(rows) {
+          reports = rows.map(function(r) {
+            return {
+              id: r.id,
+              lat: r.lat, lng: r.lng,
+              intensity: r.intensity,
+              level: r.level,
+              neighborhood: r.neighborhood,
+              user: r.device_id === DEVICE_ID ? 'you' : r.user,
+              device_id: r.device_id || 'anon',
+              weight: r.weight != null ? r.weight : 1.0,
+              time: r.created_at
+            };
+          });
+          render();
+          updateStats();
+          if (document.getElementById('your-reports-panel').classList.contains('visible')) {
+            renderYourReports();
+          }
+        })
+        .catch(function(err) { console.warn('Failed to fetch reports:', err); });
+    }
+
+    function postReport(report) {
+      fetch(API_BASE + '/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lat: report.lat, lng: report.lng,
+          intensity: report.intensity,
+          level: report.level,
+          neighborhood: report.neighborhood,
+          user: report.user,
+          device_id: DEVICE_ID
+        })
+      })
+      .then(function() { fetchReports(); })
+      .catch(function(err) { console.warn('Failed to post report:', err); });
+    }
+
+    // ===================== OPEN-METEO =====================
+    function visibilityToIntensity(visMet) {
+      if (visMet > 10000) return 0.05;
+      if (visMet > 5000)  return 0.15;
+      if (visMet > 2000)  return 0.35;
+      if (visMet > 1000)  return 0.50;
+      if (visMet > 200)   return 0.75;
+      return 0.95;
+    }
+
+    function fetchMetroData() {
+      fetch('https://api.open-meteo.com/v1/forecast?latitude=37.76&longitude=-122.44&current=visibility&timezone=America/Los_Angeles')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data && data.current && data.current.visibility != null) {
+            metroFogIntensity = visibilityToIntensity(data.current.visibility);
+          }
+          render();
+          updateStats();
+
+        })
+        .catch(function(err) {
+          console.warn('Open-Meteo fetch failed:', err);
+        });
+    }
+
+    // ===================== FOG COMPUTATION =====================
+    function freshReports() {
+      var cutoff = Date.now() - STALE_MS;
+      return reports.filter(function(r) { return r.time >= cutoff; });
+    }
+
+    function computeFog() {
+      var fresh = freshReports();
+      nhoodFog = new Float32Array(NEIGHBORHOODS.length);
+      var weightSums = new Float32Array(NEIGHBORHOODS.length);
+
+      for (var i = 0; i < fresh.length; i++) {
+        var r = fresh[i];
+        var nIdx = nearestNhood(r.lat, r.lng);
+        var w = r.weight != null ? r.weight : 1.0;
+        nhoodFog[nIdx] += r.intensity * w;
+        weightSums[nIdx] += w;
+      }
+      for (var i = 0; i < NEIGHBORHOODS.length; i++) {
+        nhoodFog[i] = weightSums[i] > 0 ? nhoodFog[i] / weightSums[i] : metroFogIntensity;
+      }
+    }
+
+    function renderOverlay() {
+      var imgData = ovrCtx.createImageData(OVR_PW, OVR_PH);
+      var d = imgData.data;
+
+      // Fill each pixel with its neighborhood's fog color
+      for (var i = 0; i < OVR_PW * OVR_PH; i++) {
+        var nIdx = nhoodGrid[i];
+        if (nIdx < 0) continue;
+        var cat = fogCat(nhoodFog[nIdx] || 0);
+        var rgb = FOG_FILLS_RGB[cat];
+        var p = i * 4;
+        d[p] = rgb[0]; d[p + 1] = rgb[1]; d[p + 2] = rgb[2]; d[p + 3] = 155;
+      }
+
+      // Draw neighborhood borders
+      for (var y = 0; y < OVR_PH - 1; y++) {
+        for (var x = 0; x < OVR_PW - 1; x++) {
+          var idx = y * OVR_PW + x;
+          var cur = nhoodGrid[idx];
+          if (cur < 0) continue;
+          var right = nhoodGrid[idx + 1];
+          var below = nhoodGrid[idx + OVR_PW];
+          if ((right >= 0 && right !== cur) || (below >= 0 && below !== cur)) {
+            var p = idx * 4;
+            d[p] = 100; d[p + 1] = 80; d[p + 2] = 110; d[p + 3] = 90;
+          }
+        }
+      }
+
+      ovrCtx.putImageData(imgData, 0, 0);
+
+      if (!imageOverlay) {
+        imageOverlay = L.imageOverlay(ovrCanvas.toDataURL(), OVR_BOUNDS, {
+          opacity: 1, interactive: false, pane: 'nhoodColors'
+        }).addTo(map);
+      } else {
+        imageOverlay.setUrl(ovrCanvas.toDataURL());
+      }
+    }
+
+    function render() {
+      computeFog();
+      renderOverlay();
+      updateNhoodMarkers();
+    }
+
+    // ===================== UI UPDATES =====================
+    function updateStats() {
+      var fresh = freshReports();
+      document.getElementById('report-count').textContent = fresh.length;
+      var users = {};
+      for (var i = 0; i < fresh.length; i++) users[fresh[i].device_id] = true;
+      document.getElementById('active-users').textContent = Object.keys(users).length;
+    }
+
+
+    function deleteReport(id) {
+      fetch(API_BASE + '/api/reports/' + id + '?device_id=' + encodeURIComponent(DEVICE_ID), {
+        method: 'DELETE'
+      })
+      .then(function(res) {
+        if (!res.ok) return res.json().then(function(e) { throw new Error(e.error); });
+        return res.json();
+      })
+      .then(function() {
+        showToast('Report deleted');
+        fetchReports();
+      })
+      .catch(function(err) { showToast('Delete failed: ' + err.message); });
+    }
+
+    function renderYourReports() {
+      var list = document.getElementById('your-reports-list');
+      var mine = reports.filter(function(r) { return r.device_id === DEVICE_ID; });
+      if (mine.length === 0) {
+        list.innerHTML = '<div class="your-reports-empty">No active reports</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < mine.length; i++) {
+        var r = mine[i];
+        var ago = Math.round((Date.now() - r.time) / 60000);
+        var agoText = ago < 1 ? 'just now' : ago + 'm ago';
+        html += '<div class="your-report-item">' +
+          '<div><div class="your-report-info">' + r.neighborhood + ' &middot; ' + LEVEL_NAMES[r.level] + '</div>' +
+          '<div class="your-report-time">' + agoText + '</div></div>' +
+          '<button class="your-report-delete" data-id="' + r.id + '">Delete</button>' +
+          '</div>';
+      }
+      list.innerHTML = html;
+      var btns = list.querySelectorAll('.your-report-delete');
+      for (var j = 0; j < btns.length; j++) {
+        btns[j].addEventListener('click', function() {
+          deleteReport(parseInt(this.getAttribute('data-id')));
+        });
+      }
+    }
+
+    function updateGate() {
+      var gate = document.getElementById('gate-overlay');
+      var text = document.getElementById('gate-text');
+      var timer = document.getElementById('gate-timer');
+      var now = Date.now();
+      var elapsed = now - lastUserReport;
+
+      if (lastUserReport === 0 || elapsed >= CONTRIBUTE_MS) {
+        gate.classList.add('visible');
+        text.textContent = 'Report the conditions in your area to see the color-coded map';
+        timer.textContent = lastUserReport === 0 ? '' : 'expired';
+      } else {
+        gate.classList.remove('visible');
+      }
+    }
+
+    function showToast(msg) {
+      var toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('visible');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(function() {
+        toast.classList.remove('visible');
+      }, 2500);
+    }
+
+    // ===================== EVENTS =====================
+    function setupEvents() {
+      var picker = document.getElementById('intensity-picker');
+      var pickerNhood = document.getElementById('picker-nhood');
+      var selectedNhoodIdx = -1;
+
+      document.getElementById('picker-close').addEventListener('click', function(e) {
+        e.stopPropagation();
+        picker.classList.remove('visible');
+        selectedNhoodIdx = -1;
+      });
+
+      var yrPanel = document.getElementById('your-reports-panel');
+      document.getElementById('your-reports-btn').addEventListener('click', function(e) {
+        e.stopPropagation();
+        renderYourReports();
+        yrPanel.classList.toggle('visible');
+      });
+      document.getElementById('your-reports-close').addEventListener('click', function(e) {
+        e.stopPropagation();
+        yrPanel.classList.remove('visible');
+      });
+      map.on('click', function() { yrPanel.classList.remove('visible'); });
+
+      // Click map → select nearest neighborhood → show fog level picker
+      map.on('click', function(e) {
+        var lat = e.latlng.lat;
+        var lng = e.latlng.lng;
+
+        if (!pointInSF(lat, lng)) {
+          showToast('Tap inside San Francisco!');
+          return;
+        }
+
+        selectedNhoodIdx = nearestNhood(lat, lng);
+        var n = NEIGHBORHOODS[selectedNhoodIdx];
+        pickerNhood.textContent = n.emoji + ' ' + n.name;
+        picker.classList.add('visible');
+        map.panTo([n.lat, n.lng], { animate: true });
+      });
+
+      // Pick fog level → submit report
+      var levelBtns = picker.querySelectorAll('.intensity-option');
+      for (var i = 0; i < levelBtns.length; i++) {
+        levelBtns[i].addEventListener('click', function(e) {
+          e.stopPropagation();
+          if (selectedNhoodIdx < 0) return;
+          var level = parseInt(this.getAttribute('data-level'));
+          var n = NEIGHBORHOODS[selectedNhoodIdx];
+          var intensityMap = {0:0.05, 1:0.25, 2:0.50, 3:0.75, 4:1.0};
+
+          var newReport = {
+            lat: n.lat + gaussRandom() * 0.002,
+            lng: n.lng + gaussRandom() * 0.002,
+            intensity: intensityMap[level],
+            level: level,
+            neighborhood: n.name,
+            time: Date.now(),
+            user: 'you'
+          };
+          lastUserReport = Date.now();
+          postReport(newReport);
+          updateGate();
+
+          // Puff animation
+          var puffIcon = L.divIcon({
+            className: '',
+            html: '<div class="fog-puff"></div>',
+            iconSize: [40, 40],
+            iconAnchor: [20, 20]
+          });
+          var puff = L.marker([n.lat, n.lng], { icon: puffIcon, interactive: false }).addTo(map);
+          setTimeout(function() { map.removeLayer(puff); }, 1000);
+
+          render();
+          updateStats();
+
+          showToast('Fog reported in ' + n.name + '!');
+          picker.classList.remove('visible');
+          selectedNhoodIdx = -1;
+        });
+      }
+
+
+    }
+
+    // ===================== INIT =====================
+    function init() {
+      createNhoodMarkers();
+      fetchMetroData();
+      fetchReports();
+      render();
+      updateStats();
+      setupEvents();
+
+      // Check if this device has a recent report to restore gate state
+      fetch(API_BASE + '/api/reports/last?device_id=' + encodeURIComponent(DEVICE_ID))
+        .then(function(r) { return r.json(); })
+        .then(function(row) {
+          if (row && row.created_at) {
+            var age = Date.now() - row.created_at;
+            if (age < CONTRIBUTE_MS) {
+              lastUserReport = row.created_at;
+            }
+          }
+          updateGate();
+        })
+        .catch(function() { updateGate(); });
+
+      // Re-fetch metro data every 5 minutes
+      setInterval(fetchMetroData, 300000);
+      // Poll server for new reports every 5 seconds
+      setInterval(fetchReports, 30000);
+      // Re-render every 30 seconds so stale reports expire
+      setInterval(function() {
+        render();
+        updateStats();
+        updateGate();
+      }, 30000);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>
