@@ -110,9 +110,9 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(__dirname));
 
-// GET /api/reports - returns non-stale reports (last hour) with spotter weights
+// GET /api/reports - returns non-stale reports (last 3 hours) with spotter weights
 app.get('/api/reports', function(req, res) {
-  var cutoff = Date.now() - 3600000;
+  var cutoff = Date.now() - 10800000;
   var rows = db.prepare('SELECT * FROM reports WHERE created_at >= ? ORDER BY created_at DESC').all(cutoff);
   var result = rows.map(function(r) {
     r.weight = getSpotterWeight(r.device_id);
@@ -165,7 +165,7 @@ app.delete('/api/reports/:id', function(req, res) {
     return res.status(403).json({ error: 'Not your report' });
   }
   var age = Date.now() - row.created_at;
-  if (age >= 3600000) {
+  if (age >= 10800000) {
     return res.status(410).json({ error: 'Report is stale and already expired' });
   }
   db.prepare('DELETE FROM reports WHERE id = ?').run(id);
